@@ -275,9 +275,10 @@ def run_interactive_menu(bundle: dict[str, Any]) -> None:
         print("\n메뉴를 선택하세요:")
         print("  1. 특정 시각 통행량 예측")
         print("  2. 출발 후보 시각 비교")
+        print("  3. 지정한 범위에서 목표 통행량 이하 시각 탐색")
         print("  4. 모델 정보 및 성능 지표 확인")
         print("  0. 종료")
-        choice = input("선택 (0, 1, 2, 4): ").strip()
+        choice = input("선택 (0-4): ").strip()
 
         if choice == "1":
             dt = _prompt_datetime("예측할 날짜·시각 (YYYY-MM-DD HH:MM): ")
@@ -298,6 +299,16 @@ def run_interactive_menu(bundle: dict[str, Any]) -> None:
                 candidates.append(datetime.combine(base_date, t))
             print_comparison(feature_compare_candidates(bundle, candidates))
 
+        elif choice == "3":
+            target_date = _prompt_date("탐색할 날짜 (YYYY-MM-DD): ")
+            start_h = int(input("시작 시 (0-23, 예: 6): ").strip())
+            end_h = int(input("종료 시 (0-23, 예: 22): ").strip())
+            max_vol = float(input("목표 최대 통행량 (대/시간, 예: 3000): ").strip())
+            matched, all_slots = feature_find_target_window(
+                bundle, target_date, start_h, end_h, max_vol
+            )
+            print_target_window(matched, all_slots, max_vol)
+
         elif choice == "4":
             print_model_info(bundle)
 
@@ -305,7 +316,7 @@ def run_interactive_menu(bundle: dict[str, Any]) -> None:
             print("프로그램을 종료합니다.")
             break
         else:
-            print("0, 1, 2, 4 중 하나를 입력해주세요.")
+            print("0에서 4 사이의 번호를 입력해주세요.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -329,6 +340,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--times", nargs="+", required=True, help="후보 시각 목록 (예: 07:00 09:00 14:00)"
     )
 
+    p3 = sub.add_parser("find", help="기능 3: 지정 범위에서 목표 통행량 이하 시각 탐색")
+    p3.add_argument("--date", required=True, help="탐색 날짜 (YYYY-MM-DD)")
+    p3.add_argument("--start-hour", type=int, default=6, help="시작 시 (0-23)")
+    p3.add_argument("--end-hour", type=int, default=22, help="종료 시 (0-23)")
+    p3.add_argument("--target", type=float, required=True, help="목표 최대 통행량(대/시간)")
+
     sub.add_parser("info", help="모델 정보 및 성능 지표 확인")
     return parser
 
@@ -350,6 +367,12 @@ def main() -> None:
             for t in args.times
         ]
         print_comparison(feature_compare_candidates(bundle, candidates))
+    elif args.command == "find":
+        d = datetime.strptime(args.date, "%Y-%m-%d").date()
+        matched, all_slots = feature_find_target_window(
+            bundle, d, args.start_hour, args.end_hour, args.target
+        )
+        print_target_window(matched, all_slots, args.target)
     elif args.command == "info":
         print_model_info(bundle)
 
