@@ -274,13 +274,29 @@ def run_interactive_menu(bundle: dict[str, Any]) -> None:
     while True:
         print("\n메뉴를 선택하세요:")
         print("  1. 특정 시각 통행량 예측")
+        print("  2. 출발 후보 시각 비교")
         print("  4. 모델 정보 및 성능 지표 확인")
         print("  0. 종료")
-        choice = input("선택 (0, 1, 4): ").strip()
+        choice = input("선택 (0, 1, 2, 4): ").strip()
 
         if choice == "1":
             dt = _prompt_datetime("예측할 날짜·시각 (YYYY-MM-DD HH:MM): ")
             print_single_prediction(feature_predict_single(bundle, dt))
+
+        elif choice == "2":
+            base_date = _prompt_date("출발 날짜 (YYYY-MM-DD): ")
+            times_raw = input("후보 시각들 (쉼표로 구분, 예: 07:00, 08:30, 10:00, 14:00): ")
+            candidates: list[datetime] = []
+            for token in times_raw.split(","):
+                token = token.strip()
+                if not token:
+                    continue
+                try:
+                    t = datetime.strptime(token, "%H:%M").time()
+                except ValueError:
+                    t = datetime.strptime(token, "%H").time()
+                candidates.append(datetime.combine(base_date, t))
+            print_comparison(feature_compare_candidates(bundle, candidates))
 
         elif choice == "4":
             print_model_info(bundle)
@@ -289,7 +305,7 @@ def run_interactive_menu(bundle: dict[str, Any]) -> None:
             print("프로그램을 종료합니다.")
             break
         else:
-            print("0, 1, 4 중 하나를 입력해주세요.")
+            print("0, 1, 2, 4 중 하나를 입력해주세요.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -307,6 +323,12 @@ def build_parser() -> argparse.ArgumentParser:
     p1 = sub.add_parser("predict", help="기능 1: 특정 시각 통행량 예측")
     p1.add_argument("--datetime", required=True, help="예측 시각 (YYYY-MM-DD HH:MM)")
 
+    p2 = sub.add_parser("compare", help="기능 2: 출발 후보 시각 비교")
+    p2.add_argument("--date", required=True, help="출발 날짜 (YYYY-MM-DD)")
+    p2.add_argument(
+        "--times", nargs="+", required=True, help="후보 시각 목록 (예: 07:00 09:00 14:00)"
+    )
+
     sub.add_parser("info", help="모델 정보 및 성능 지표 확인")
     return parser
 
@@ -321,6 +343,13 @@ def main() -> None:
     elif args.command == "predict":
         dt = datetime.strptime(args.datetime, "%Y-%m-%d %H:%M")
         print_single_prediction(feature_predict_single(bundle, dt))
+    elif args.command == "compare":
+        d = datetime.strptime(args.date, "%Y-%m-%d").date()
+        candidates = [
+            datetime.combine(d, datetime.strptime(t, "%H:%M").time())
+            for t in args.times
+        ]
+        print_comparison(feature_compare_candidates(bundle, candidates))
     elif args.command == "info":
         print_model_info(bundle)
 
